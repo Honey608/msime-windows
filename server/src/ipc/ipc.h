@@ -39,7 +39,9 @@ inline std::wstring BuildPipeSecurityDescriptorSddl(const std::wstring &owner_si
 } // namespace FanyImeIpc
 
 inline constexpr DWORD FANY_IME_TO_TSF_PIPE_FRAME_CAPACITY = 64;
-inline constexpr DWORD FANY_IME_TO_TSF_WORKER_PIPE_FRAME_CAPACITY = 32;
+// PIPE_NOWAIT can fail a write before the worker starts reading. Reserve room
+// for PipeReady, 32 initial settings, and the activation state through FocusSessionReady.
+inline constexpr DWORD FANY_IME_TO_TSF_WORKER_PIPE_FRAME_CAPACITY = 64;
 inline HANDLE hPipe = INVALID_HANDLE_VALUE;
 inline HANDLE hToTsfPipe = INVALID_HANDLE_VALUE;
 inline HANDLE hToTsfWorkerThreadPipe = INVALID_HANDLE_VALUE;
@@ -85,8 +87,8 @@ static_assert(sizeof(FanyImeNamedpipeDataToTsf) * FANY_IME_TO_TSF_PIPE_FRAME_CAP
                   sizeof(FanyImeNamedpipeDataToTsf) * 64,
               "The TSF reply pipe must buffer at least 64 complete replies");
 static_assert(sizeof(FanyImeNamedpipeDataToTsfWorkerThread) * FANY_IME_TO_TSF_WORKER_PIPE_FRAME_CAPACITY >=
-                  sizeof(FanyImeNamedpipeDataToTsfWorkerThread) * 16,
-              "The TSF worker pipe must buffer at least 16 complete notifications");
+                  sizeof(FanyImeNamedpipeDataToTsfWorkerThread) * 40,
+              "The TSF worker pipe must buffer registration and focus notifications together");
 
 int InitIpc();
 bool NegotiateMainPipeClient(const FanyImeNamedpipeData &hello, uint64_t registration_id);
