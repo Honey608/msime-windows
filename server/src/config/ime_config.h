@@ -662,6 +662,8 @@ bool SetConfiguredEnglishCandidateTranslationSingleSense(bool single);
 // 标的是英文译文的音标；英文候选那边标候选词本身的音标，不依赖英文候选翻译开关。
 bool GetConfiguredCandidateTranslationPhonetics();
 bool SetConfiguredCandidateTranslationPhonetics(bool show);
+bool GetConfiguredCommitEnglishHint();
+bool SetConfiguredCommitEnglishHint(bool enabled);
 bool GetConfiguredEnglishCandidatePhonetics();
 bool SetConfiguredEnglishCandidatePhonetics(bool show);
 int GetConfiguredEnglishMixedInputMinChars();

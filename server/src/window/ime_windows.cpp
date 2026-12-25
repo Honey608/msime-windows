@@ -538,6 +538,16 @@ LRESULT CALLBACK WndProcCaretStateWindow(HWND hwnd, UINT message, WPARAM wParam,
     case WM_SHOW_CARET_STATE: {
         std::unique_ptr<CaretStateIndicator::ShowRequest> request(
             reinterpret_cast<CaretStateIndicator::ShowRequest *>(lParam));
+        if (request && request->glossOwner)
+        {
+            if (request->serial != CaretStateIndicator::glossSerial.load() ||
+                request->validUntil < GetTickCount64() || request->glossOwner != GetForegroundWindow() ||
+                !GetConfiguredCommitEnglishHint() || !g_is_ime_active || IsForegroundD3DExclusiveFullscreen())
+                return 0;
+            ::is_global_wnd_caret_state_shown = CaretStateIndicator::ShowGloss(
+                hwnd, *request, EnsureSmallWindowsTopmost(L"show-commit-gloss"));
+            return 0;
+        }
         if (!request ||
             !FanyImeUi::ShouldShowCaretStateIndicator(GetConfiguredCaretStateIndicatorEnabled(), g_is_ime_active,
                                                       request->uiLess, request->caret.x, request->caret.y) ||
@@ -563,6 +573,8 @@ LRESULT CALLBACK WndProcCaretStateWindow(HWND hwnd, UINT message, WPARAM wParam,
         return 0;
     }
     case WM_HIDE_CARET_STATE:
+        if (wParam == 1 && !CaretStateIndicator::HasGloss())
+            return 0;
         CaretStateIndicator::Hide(hwnd);
         // Posted messages are FIFO. Do not discard shows queued after this
         // hide: they belong to a newer state switch on the same UI thread.

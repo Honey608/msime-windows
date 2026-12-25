@@ -1,4 +1,5 @@
 #include "window/caret_state_indicator.h"
+#include "english/commit_gloss.h"
 #include "config/ime_config.h"
 #include "defines/globals.h"
 #include "skin/candidate_skin_catalog.h"
@@ -73,6 +74,17 @@ struct State
 
 State g_state;
 
+HWND g_glossOwner = nullptr;
+ULONGLONG g_glossDeadline = 0;
+constexpr UINT_PTR kGlossTimer = 2;
+
+HFONT GlossFont(UINT dpi)
+{
+    return CreateFontW(-MulDiv(15, static_cast<int>(dpi), 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
+                       L"Microsoft YaHei UI");
+}
+
 int PixelSize(int dip, UINT dpi)
 {
     return dip == 0 ? 0 : (std::max)(1, static_cast<int>(std::lround(dip * static_cast<double>(dpi) / 96.0)));
@@ -82,6 +94,39 @@ bool PositionWindow(HWND hwnd, POINT caret, bool topmost, bool show)
 {
     const float scale = GetScaleForPoint(caret);
     g_state.dpi = static_cast<UINT>(std::lround((scale > 0.0f ? scale : 1.0f) * 96.0f));
+    if (g_glossOwner)
+    {
+        MONITORINFO monitor{sizeof(monitor)};
+        if (!GetMonitorInfoW(MonitorFromPoint(caret, MONITOR_DEFAULTTONULL), &monitor))
+            return false;
+        const RECT &work = monitor.rcWork;
+        const auto &text = g_state.badge.text;
+        SIZE extent{};
+        HDC dc = GetDC(hwnd);
+        if (!dc)
+            return false;
+        HFONT font = GlossFont(g_state.dpi);
+        auto old = font ? SelectObject(dc, font) : nullptr;
+        const BOOL measured = GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &extent);
+        if (old)
+            SelectObject(dc, old);
+        if (font)
+            DeleteObject(font);
+        ReleaseDC(hwnd, dc);
+        if (!measured)
+            return false;
+        const int width = (std::min)({static_cast<int>(extent.cx) + PixelSize(16, g_state.dpi),
+                                      PixelSize(380, g_state.dpi), static_cast<int>(work.right - work.left)});
+        const int height = extent.cy + PixelSize(6, g_state.dpi);
+        const auto pos = MsimeGloss::Place(caret.x, caret.y, width, height, PixelSize(5, g_state.dpi),
+                                           work.left, work.top, work.right, work.bottom);
+        HWND after = topmost ? HWND_TOPMOST : HWND_TOP;
+        if (::global_hwnd && IsWindow(::global_hwnd) &&
+            ((GetWindowLongPtrW(::global_hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0) == topmost)
+            after = ::global_hwnd;
+        return SetWindowPos(hwnd, after, pos.x, pos.y, width, height,
+                            SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : 0)) != FALSE;
+    }
     const int height = PixelSize(FanyImeUi::kCaretStateBadgeHeightDip, g_state.dpi);
     const int width = g_state.badge.HasModeSlot()
                           ? PixelSize(FanyImeUi::kCaretStatePunctuationSlotWidthDip, g_state.dpi) +
@@ -126,11 +171,34 @@ void DrawSlot(HDC dc, const wchar_t *text, int length, RECT rect)
 
 namespace CaretStateIndicator
 {
+bool HasGloss()
+{
+    return g_glossOwner != nullptr;
+}
+
+bool ShowGloss(HWND hwnd, const ShowRequest &request, bool topmost)
+{
+    Hide(hwnd);
+    g_glossOwner = request.glossOwner;
+    g_glossDeadline = GetTickCount64() + 3000;
+    g_state.badge = request.badge;
+    RefreshPalette();
+    if (!PositionWindow(hwnd, request.caret, topmost, true) || !SetTimer(hwnd, kGlossTimer, 100, nullptr))
+    {
+        Hide(hwnd);
+        return false;
+    }
+    InvalidateRect(hwnd, nullptr, FALSE);
+    return true;
+}
+
 bool Show(HWND hwnd, const FanyImeUi::CaretStateBadge &badge, POINT caret, bool topmost)
 {
     if (!hwnd || !IsWindow(hwnd) || badge.text.empty())
         return false;
 
+    if (HasGloss())
+        Hide(hwnd);
     g_state.badge = badge;
     RefreshPalette();
     if (!PositionWindow(hwnd, caret, topmost, true))
@@ -157,11 +225,27 @@ void Hide(HWND hwnd)
     if (!hwnd)
         return;
     KillTimer(hwnd, kHideTimer);
+    KillTimer(hwnd, kGlossTimer);
+    if (HasGloss())
+    {
+        g_glossOwner = nullptr;
+        g_state.badge.text.clear();
+    }
     ShowWindow(hwnd, SW_HIDE);
 }
 
 bool HandleTimer(HWND hwnd, WPARAM timerId)
 {
+    if (HasGloss())
+    {
+        if (timerId == kGlossTimer && (GetForegroundWindow() != g_glossOwner ||
+            GetTickCount64() >= g_glossDeadline || !GetConfiguredCommitEnglishHint()))
+        {
+            Hide(hwnd);
+            return true;
+        }
+        return false;
+    }
     if (timerId != kHideTimer)
         return false;
     Hide(hwnd);
@@ -183,6 +267,19 @@ void Paint(HWND hwnd, HDC dc)
 
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, FlattenCandidateColor(palette.text, palette.surface));
+    if (HasGloss())
+    {
+        HFONT hintFont = GlossFont(g_state.dpi);
+        auto old = hintFont ? SelectObject(dc, hintFont) : nullptr;
+        InflateRect(&rc, -PixelSize(7, g_state.dpi), 0);
+        DrawTextW(dc, g_state.badge.text.c_str(), -1, &rc,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        if (old)
+            SelectObject(dc, old);
+        if (hintFont)
+            DeleteObject(hintFont);
+        return;
+    }
     HFONT font =
         CreateFontW(-PixelSize(kFontSizeDip, g_state.dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                     OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Microsoft YaHei UI");

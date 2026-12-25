@@ -27,6 +27,7 @@
 #include "mixed/date_time_candidates.h"
 #include "window/caret_state_indicator_policy.h"
 #include "english/english_ime.h"
+#include "engine/contracts/commit_gloss.h"
 #include "config/ime_config.h"
 #include "conversion/chinese_converter.h"
 #include "ipc/traditional_variant_choice_journal.h"
@@ -84,6 +85,7 @@ void PostCaretStatePosition(int x, int y)
 
 void PostHideCaretState()
 {
+    CancelCommitGloss();
     if (const HWND hwnd = ::global_hwnd_caret_state)
         PostMessage(hwnd, WM_HIDE_CARET_STATE, 0, 0);
 }
@@ -482,6 +484,12 @@ void WorkerThread()
             break;
 
         case TaskType::MoveCandidate: {
+            if (task.pipe_data.keycode == MsimeGloss::kAnchor)
+            {
+                AcceptCommitAnchor(task.client_id, task.activation_epoch, task.pipe_data.wch,
+                                   POINT{task.pipe_data.point[0], task.pipe_data.point[1]});
+                break;
+            }
             static int cnt = 0;
             ::ReadDataFromNamedPipe(0b001000);
             CAND_DIAG_LOGF(L"task MoveCandidate client={} epoch={} caret=({},{})", task.client_id,
@@ -501,6 +509,7 @@ void WorkerThread()
         }
 
         case TaskType::ImeKeyEvent: {
+            CancelCommitGloss();
             const double queue_elapsed_ms = QueueWaitMilliseconds(task);
             if (queue_elapsed_ms >= kSlowQueueThresholdMs)
             {

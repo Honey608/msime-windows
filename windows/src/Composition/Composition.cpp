@@ -10,6 +10,8 @@
 #include <string>
 #include "FanyDefines.h"
 #include "Ipc.h"
+#include "TfTextLayoutSink.h"
+#include "../../../engine/contracts/commit_gloss.h"
 #include "char_classify.h"
 #include "stats_collector.h"
 #include "../../../engine/contracts/character_width.h"
@@ -1716,6 +1718,18 @@ HRESULT CMetasequoiaIME::_AddComposingAndChar(TfEditCookie ec, _In_ ITfContext *
 //
 //----------------------------------------------------------------------------
 
+// Ask for the collapsed selection only after a successful write. A host
+// without a layout gets no preview, never a guessed pre-composition anchor.
+static void ReportCommitGloss(TfEditCookie ec, ITfContext *context, const WCHAR *data, size_t length)
+{
+    if (!Global::CommitGlossEnabled.load(std::memory_order_relaxed) || Global::SensitiveInputField ||
+        Global::IsUiLessMode() || !data || !MsimeGloss::Eligible({data, length}))
+        return;
+    POINT point{};
+    if (ResolveCollapsedSelectionAnchor(context, ec, &point))
+        NotifyCommitGlossAnchor(point, static_cast<unsigned>(length));
+}
+
 HRESULT CMetasequoiaIME::_AddCharAndFinalize(TfEditCookie ec, _In_ ITfContext *pContext,
                                              _In_ CStringRange *pstrAddString, bool requireSelection)
 {
@@ -1778,7 +1792,8 @@ HRESULT CMetasequoiaIME::_AddCharAndFinalize(TfEditCookie ec, _In_ ITfContext *p
         // Update the selection, we'll make it an insertion point just past
         // the inserted text.
         tfSelection.range->Collapse(ec, TF_ANCHOR_END);
-        pContext->SetSelection(ec, 1, &tfSelection);
+        if (pContext->SetSelection(ec, 1, &tfSelection) == S_OK)
+            ReportCommitGloss(ec, pContext, original.data(), original.size());
     }
 
     tfSelection.range->Release();
@@ -1909,7 +1924,8 @@ HRESULT CMetasequoiaIME::_SetCompositionTextAndSelection(TfEditCookie ec, _In_ I
         tfSelection.range = pRangeComposition;
         tfSelection.style.ase = TF_AE_NONE;
         tfSelection.style.fInterimChar = FALSE;
-        pContext->SetSelection(ec, 1, &tfSelection);
+        if (pContext->SetSelection(ec, 1, &tfSelection) == S_OK && hr == S_OK)
+            ReportCommitGloss(ec, pContext, pstrAddString->Get(), static_cast<size_t>(pstrAddString->GetLength()));
     }
 
     pRangeComposition->Release();

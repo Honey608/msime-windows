@@ -33,6 +33,7 @@
 #include "cloud/cloud_translation.h"
 #include "ai/ai_assistant.h"
 #include "english/english_ime.h"
+#include "english/commit_gloss.h"
 #include "config/ime_config.h"
 #include "engine/contracts/date_time_input.h"
 #include "engine/contracts/long_commit_text.h"
@@ -548,6 +549,7 @@ uint64_t g_ai_context_client_id = 0;
 uint64_t g_ai_context_activation_epoch = 0;
 // 当前按键来自密码 / PIN 输入框（TSF 按 InputScope 判定）：不发 AI 请求，上屏也不进上下文。
 bool g_ai_sensitive_field = false;
+MsimeGloss::Pending g_commit_gloss;
 std::mutex g_status_snapshot_mutex;
 int g_latest_status_snapshot = -1;
 bool g_latest_english_input_mode = false;
@@ -928,6 +930,38 @@ WordItem WithFirstTraditionalSpelling(WordItem item)
     return FanyImeIpc::WithFirstTraditionalSpellingOf(std::move(item), CandidateListSpellingSettings());
 }
 
+void CancelCommitGloss()
+{
+    g_commit_gloss = {};
+    if ((CaretStateIndicator::glossSerial.load() & 1) == 0)
+        return;
+    ++CaretStateIndicator::glossSerial;
+    if (const HWND hwnd = ::global_hwnd_caret_state)
+        PostMessage(hwnd, WM_HIDE_CARET_STATE, 1, 0); // do not dismiss ordinary mode badges
+}
+
+void AcceptCommitAnchor(uint64_t client, uint64_t epoch, size_t length, POINT anchor)
+{
+    const ULONGLONG now = GetTickCount64();
+    auto word = g_commit_gloss.Take(client, epoch, length, now);
+    const HWND target = ::global_hwnd_caret_state;
+    const HWND owner = GetForegroundWindow();
+    if (word.empty() || !GetConfiguredCommitEnglishHint() || !target || !owner || g_ai_sensitive_field ||
+        IsUiLessMode() || !FanyImeUi::IsUsableCaretAnchor(anchor.x, anchor.y))
+        return;
+    const auto serial = (CaretStateIndicator::glossSerial.load() + 1) | 1ULL;
+    CaretStateIndicator::glossSerial.store(serial);
+    EnglishIme::RequestLocalGloss(std::move(word), [target, owner, anchor, serial, now](std::wstring text) {
+        if (serial != CaretStateIndicator::glossSerial.load() || GetTickCount64() - now > 800 ||
+            GetForegroundWindow() != owner)
+            return;
+        auto *request = new (std::nothrow) CaretStateIndicator::ShowRequest{
+            FanyImeUi::CaretStateBadge{std::move(text)}, anchor, false, owner, serial, now + 800};
+        if (request && !PostMessage(target, WM_SHOW_CARET_STATE, 0, reinterpret_cast<LPARAM>(request)))
+            delete request;
+    });
+}
+
 void NoteAiContextKeySource(uint64_t client_id, uint64_t activation_epoch, bool sensitive_field)
 {
     g_ai_sensitive_field = sensitive_field;
@@ -1105,6 +1139,11 @@ bool SendCurrentDataToClient(uint64_t client_id, uint64_t activation_epoch, uint
          msg_type == Global::DataFromServerMsgType::NormalVerbatim) &&
         IsPipeActivationCurrent(client_id, activation_epoch))
     {
+        if (GetConfiguredCommitEnglishHint() && !g_ai_sensitive_field && !IsUiLessMode() &&
+            g_ai_context_client_id == client_id && g_ai_context_activation_epoch == activation_epoch)
+        {
+            g_commit_gloss.Stage(::Global::candidate_ui.selected_text, client_id, activation_epoch, GetTickCount64());
+        }
         ClearState();
     }
     return sent;

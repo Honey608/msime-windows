@@ -2152,6 +2152,11 @@ VisualPtr BuildTranslationPage(PageContext &context)
     SettingsModel *model = &context.model;
     PageBuilder page(L"翻译与英文候选");
 
+    page.AddSection(Card({MakeRow(L"上屏后显示英文",
+                                  L"确认中文后在光标旁显示约 3 秒。只查本地英文词库，不写入正文。"
+                                  L"未收录的长句只提示末尾词义。",
+                                  BindToggle(context, "general.commit_english_hint"))}));
+
     // <Select>, sized to its longest option.
     const Dropdown::Options language;
     const auto providerOptions = [] {

@@ -1520,10 +1520,9 @@ CMetasequoiaIME::KeyDownDispatchResult CMetasequoiaIME::_DispatchKeyDown(
                 Global::JapaneseInputModeEnabled.load(std::memory_order_relaxed));
         }
 
-        // Password fields keep their text away from the AI assistant. The field
-        // is read only while the assistant uploads context, and only on the key
-        // that starts a composition; the answer holds until the next one.
-        if (!Global::AiContextUploadEnabled.load(std::memory_order_relaxed))
+        // Both context upload and the local hint must skip password/PIN fields.
+        if (!Global::AiContextUploadEnabled.load(std::memory_order_relaxed) &&
+            !Global::CommitGlossEnabled.load(std::memory_order_relaxed))
         {
             Global::SensitiveInputField = false;
         }

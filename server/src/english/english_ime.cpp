@@ -1,4 +1,6 @@
 #include "english_ime.h"
+#include "english/commit_gloss.h"
+#include "utils/common_utils.h"
 
 #include "engine/english/english_dictionary.h"
 #include "engine/english/english_spelling.h"
@@ -44,6 +46,8 @@ EnglishIme::TranslationCallback g_translation_callback;
 EnglishIme::PhoneticsCallback g_phonetics_callback;
 std::atomic<uint64_t> g_phonetics_generation{0};
 std::vector<std::string> g_latest_phonetic_terms;
+std::wstring g_commit_word;
+EnglishIme::LocalGlossCallback g_commit_callback;
 
 std::string NormalizeInput(const std::string &input)
 {
@@ -136,7 +140,7 @@ void WorkerLoop()
     {
         std::unique_lock lock(g_mutex);
         g_cv.wait(lock, [&] {
-            return !g_running || g_generation.load() != observed_generation ||
+            return !g_running || g_commit_callback || g_generation.load() != observed_generation ||
                    g_translation_generation.load() != observed_translation_generation ||
                    g_phonetics_generation.load() != observed_phonetics_generation;
         });
@@ -162,7 +166,25 @@ void WorkerLoop()
         const size_t mixed_min_prefix = g_mixed_min_prefix;
         const auto phonetic_terms = g_latest_phonetic_terms;
         const auto phonetics_callback = g_phonetics_callback;
+        auto wordToExplain = std::exchange(g_commit_word, std::wstring{});
+        auto explain = std::exchange(g_commit_callback, EnglishIme::LocalGlossCallback{});
         lock.unlock();
+
+        if (explain && g_running)
+        {
+            try
+            {
+                auto hint = MsimeGloss::Resolve(wordToExplain, [&](const std::wstring &word) {
+                    return string_to_wstring(dictionary.query_english_gloss(wstring_to_string(word)));
+                });
+                if (!hint.empty() && g_running)
+                    explain(std::move(hint));
+            }
+            catch (...)
+            {
+                // Optional presentation only. Never log a user's word or stop the worker.
+            }
+        }
 
         if (run_phonetics && !phonetic_terms.empty() && phonetics_callback)
         {
@@ -269,6 +291,8 @@ void Stop()
     g_translation_callback = {};
     std::lock_guard lock(g_mutex);
     g_phonetics_callback = {};
+    g_commit_callback = {};
+    g_commit_word.clear();
 }
 
 bool IsRunning()
@@ -298,6 +322,18 @@ bool IsCurrent(const std::string &input, uint64_t generation, bool dedicated_mod
     std::lock_guard lock(g_mutex);
     return g_running && g_generation.load() == generation && g_latest_input == input &&
            g_dedicated_mode == dedicated_mode;
+}
+
+void RequestLocalGloss(std::wstring word, LocalGlossCallback callback)
+{
+    {
+        std::lock_guard lock(g_mutex);
+        if (!g_running)
+            return;
+        g_commit_word = std::move(word);
+        g_commit_callback = std::move(callback);
+    }
+    g_cv.notify_one();
 }
 
 void RequestTranslations(std::vector<TranslationQuery> queries, bool local_english_source, bool local_chinese_source)

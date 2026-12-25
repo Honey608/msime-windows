@@ -189,6 +189,7 @@ std::atomic_bool g_candidate_translation_single_sense{false};
 std::atomic_bool g_english_candidate_translation_show_pos{true};
 std::atomic_bool g_english_candidate_translation_single_sense{false};
 std::atomic_bool g_candidate_translation_phonetics{false};
+std::atomic_bool g_commit_english_hint{false};
 std::atomic_bool g_english_candidate_phonetics{false};
 int g_english_mixed_input_min_chars = kEnglishMixedInputMinCharsDefault;
 int g_english_mixed_input_first_page_count = kEnglishMixedInputFirstPageCountDefault;
@@ -972,6 +973,8 @@ bool LoadImeConfig()
             tbl["general"]["english_candidate_translation_single_sense"].value_or(
                 g_candidate_translation_single_sense.load(std::memory_order_relaxed)),
             std::memory_order_relaxed);
+        g_commit_english_hint.store(tbl["general"]["commit_english_hint"].value_or(false),
+                                    std::memory_order_relaxed);
         g_candidate_translation_phonetics.store(tbl["general"]["candidate_translation_phonetics"].value_or(false),
                                                 std::memory_order_relaxed);
         // 原来的 input.english_candidate_detail（高亮候选下方的音标与释义）拆成了这个开关和英文候选翻译。

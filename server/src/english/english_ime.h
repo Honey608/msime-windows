@@ -39,6 +39,9 @@ void Stop();
 // While running, every non-empty dedicated-mode input is answered through the
 // apply callback, even when the dictionary has no match.
 bool IsRunning();
+// Separate from candidate requests: no cloud fallback and no changes to composition state.
+using LocalGlossCallback = std::function<void(std::wstring)>;
+void RequestLocalGloss(std::wstring word, LocalGlossCallback callback);
 void OnInputChanged(const std::string &input, bool dedicated_mode = false, size_t mixed_min_prefix = 2);
 void Clear();
 bool IsCurrent(const std::string &input, uint64_t generation, bool dedicated_mode = false);

@@ -72,6 +72,8 @@ candidate_translation_show_pos = true
 candidate_translation_single_sense = false
 # 中文候选的目标语种是英语时，在英文译文前显示它的音标（english.db 的 en_ipa）
 candidate_translation_phonetics = false
+# 中文上屏后在光标旁短暂显示英文，仅查询 english.db，不触发在线翻译
+commit_english_hint = false
 # 英文候选的译文是否显示词性、只显示第一条释义；与上面中文候选那两项分开设
 english_candidate_translation_show_pos = true
 english_candidate_translation_single_sense = false

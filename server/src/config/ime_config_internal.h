@@ -232,6 +232,7 @@ extern std::atomic_bool g_candidate_translation_single_sense;
 extern std::atomic_bool g_english_candidate_translation_show_pos;
 extern std::atomic_bool g_english_candidate_translation_single_sense;
 extern std::atomic_bool g_candidate_translation_phonetics;
+extern std::atomic_bool g_commit_english_hint;
 extern std::atomic_bool g_english_candidate_phonetics;
 extern int g_english_mixed_input_min_chars;
 extern int g_english_mixed_input_first_page_count;

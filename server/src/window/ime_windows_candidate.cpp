@@ -664,6 +664,7 @@ LRESULT CALLBACK WndProcCandWindow(HWND hwnd, UINT message, WPARAM wParam, LPARA
             const bool previous_tsf_diagnostic_log = GetConfiguredTsfDiagnosticLogEnabled();
             const bool previous_statistics_enabled = GetConfiguredStatisticsEnabled();
             const bool previous_ai_assistant_enabled = GetConfiguredAiAssistant().enabled;
+            const bool previous_commit_gloss = GetConfiguredCommitEnglishHint();
             const std::wstring previous_mid_sentence_helpcode = FormatMidSentenceHelpcodeWorkerPayload();
             const std::wstring previous_mid_sentence_helpcode_semicolon =
                 FormatMidSentenceHelpcodeSemicolonWorkerPayload();
@@ -876,6 +877,11 @@ LRESULT CALLBACK WndProcCandWindow(HWND hwnd, UINT message, WPARAM wParam, LPARA
                     BroadcastToTsfWorkerThreadViaNamedpipe(
                         Global::DataFromServerMsgTypeToTsfWorkerThread::StatisticsEnabledChanged,
                         GetConfiguredStatisticsEnabled() ? L"1" : L"0");
+                }
+                if (previous_commit_gloss != GetConfiguredCommitEnglishHint())
+                {
+                    BroadcastToTsfWorkerThreadViaNamedpipe(FanyImeWorkerReplyType::CommitGlossChanged,
+                                                           GetConfiguredCommitEnglishHint() ? L"1" : L"0");
                 }
                 if (previous_ai_assistant_enabled != GetConfiguredAiAssistant().enabled)
                 {

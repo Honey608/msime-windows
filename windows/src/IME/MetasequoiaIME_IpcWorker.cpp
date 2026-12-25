@@ -360,7 +360,8 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
             notifyDisconnected(workerPipe, workerGeneration);
             continue;
         }
-        if (buf.msg_type > Global::DataToTsfWorkerThreadMsgType::MaxKnown)
+        if (buf.msg_type > Global::DataToTsfWorkerThreadMsgType::MaxKnown &&
+            buf.msg_type != FanyImeWorkerReplyType::CommitGlossChanged)
         {
             continue;
         }
@@ -435,6 +436,7 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
              buf.msg_type == Global::DataToTsfWorkerThreadMsgType::TsfDiagnosticLogChanged ||
              buf.msg_type == Global::DataToTsfWorkerThreadMsgType::StatisticsEnabledChanged ||
              buf.msg_type == Global::DataToTsfWorkerThreadMsgType::AiContextUploadChanged ||
+             buf.msg_type == FanyImeWorkerReplyType::CommitGlossChanged ||
              buf.msg_type == Global::DataToTsfWorkerThreadMsgType::HorizontalArrowSelectionChanged ||
              buf.msg_type == Global::DataToTsfWorkerThreadMsgType::ZhuyinSchemeChanged ||
              buf.msg_type == Global::DataToTsfWorkerThreadMsgType::ZhuyinCandidateListOpenChanged ||
@@ -572,6 +574,7 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::CapsLockChanged ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::TsfDiagnosticLogChanged ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::StatisticsEnabledChanged ||
+                buf.msg_type == FanyImeWorkerReplyType::CommitGlossChanged ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::AiContextUploadChanged ||
                 buf.msg_type == Global::DataToTsfWorkerThreadMsgType::PunctuationLockChanged ||
                 buf.msg_type == FanyImeWorkerReplyType::TemporaryJapanesePolicyChanged ||
@@ -822,6 +825,10 @@ void CMetasequoiaIME::IpcWorkerThread(CMetasequoiaIME *pIME)
         else if (buf.msg_type == Global::DataToTsfWorkerThreadMsgType::StatisticsEnabledChanged)
         {
             Global::StatisticsEnabled.store(buf.data[0] == L'1', std::memory_order_relaxed);
+        }
+        else if (buf.msg_type == FanyImeWorkerReplyType::CommitGlossChanged)
+        {
+            Global::CommitGlossEnabled.store(buf.data[0] == L'1', std::memory_order_relaxed);
         }
         else if (buf.msg_type == Global::DataToTsfWorkerThreadMsgType::AiContextUploadChanged)
         {

@@ -1,4 +1,5 @@
 #include "Ipc.h"
+#include "../../../engine/contracts/commit_gloss.h"
 #include "../../../engine/contracts/ipc_negotiation.h"
 #include "../../../engine/contracts/long_commit_text.h"
 #include <algorithm>
@@ -1552,7 +1553,8 @@ bool SendToNamedpipe(bool *deliveryAmbiguous = nullptr)
     }
     if ((packet.event_type == FanyImePipeEventType::KeyEvent ||
          packet.event_type == FanyImePipeEventType::InputStateAction) &&
-        Global::SensitiveInputField && Global::AiContextUploadEnabled.load(std::memory_order_relaxed))
+        Global::SensitiveInputField && (Global::AiContextUploadEnabled.load(std::memory_order_relaxed) ||
+                                         Global::CommitGlossEnabled.load(std::memory_order_relaxed)))
     {
         packet.modifiers_down |= FanyImePipeFlags::SensitiveField;
     }
@@ -2126,6 +2128,22 @@ int SendShowCandidateWndEventToUIProcessViaNamedPipe()
     namedpipeData.request_id = 0;
     namedpipeData.event_type = FanyImePipeEventType::ShowCandidateWnd;
     return SendToNamedpipe() ? 0 : -1;
+}
+
+void NotifyCommitGlossAnchor(POINT anchor, unsigned length)
+{
+    if (!Global::g_connected || !IsValidPipeHandle(hPipe) || IsLocalSessionResetPending() ||
+        !IsExpectedWorkerFocusAcknowledged() || !Global::CommitGlossEnabled.load(std::memory_order_relaxed))
+        return;
+    const auto staged = namedpipeData;
+    namedpipeData = {};
+    namedpipeData.event_type = FanyImePipeEventType::MoveCandidateWnd;
+    namedpipeData.keycode = MsimeGloss::kAnchor;
+    namedpipeData.wch = static_cast<WCHAR>(length);
+    namedpipeData.point[0] = anchor.x;
+    namedpipeData.point[1] = anchor.y;
+    SendToNamedpipe();
+    namedpipeData = staged;
 }
 
 int SendMoveCandidateWndEventToUIProcessViaNamedPipe()

@@ -599,6 +599,9 @@ constexpr std::uint32_t CandidateSelectKeysChanged = 51;
 // reader of config.toml so AppContainer hosts still receive the target.
 constexpr std::uint32_t LanguageSwitchTargetChanged = 52;
 constexpr std::uint32_t MaxKnown = LanguageSwitchTargetChanged;
+// Fork-only notification ("GLSH"). Keep the upstream opcode range intact.
+// Unmodified clients discard this message. The payload is a single 0 or 1.
+constexpr std::uint32_t CommitGlossChanged = 0x474C5348u;
 // Source compatibility for the Server's historical spellings.
 constexpr std::uint32_t SwitchToEn = SwitchToEnglish;
 constexpr std::uint32_t SwitchToCn = SwitchToChinese;

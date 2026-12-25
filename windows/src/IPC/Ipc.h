@@ -151,6 +151,7 @@ int SendHideCandidateWndEventToUIProcessViaNamedPipe();
 int SendHideCaretStateEventToUIProcessViaNamedPipe();
 int SendShowCandidateWndEventToUIProcessViaNamedPipe();
 int SendMoveCandidateWndEventToUIProcessViaNamedPipe();
+void NotifyCommitGlossAnchor(POINT anchor, unsigned length);
 int SendLangbarRightClickEventToUIProcessViaNamedPipe(const RECT *prcArea);
 // Best-effort read of the Server-published current candidate page (comma-
 // separated). Used in UILess mode so ITfCandidateListUIElement::GetString can
@@ -409,6 +410,7 @@ inline std::atomic_bool StatisticsEnabled{false};
 // is on does the key path read the focused field's input scope; off, it costs
 // one relaxed atomic load.
 inline std::atomic_bool AiContextUploadEnabled{false};
+inline std::atomic_bool CommitGlossEnabled{false};
 // The field this thread last checked declares a password or PIN input scope.
 // Rechecked on the key that starts a composition; KeyEvent packets carry it as
 // FanyImePipeFlags::SensitiveField.

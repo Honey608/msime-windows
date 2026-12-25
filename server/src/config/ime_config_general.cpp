@@ -163,6 +163,16 @@ bool SetConfiguredEnglishCandidateTranslationSingleSense(bool single)
                               g_english_candidate_translation_single_sense, single);
 }
 
+bool GetConfiguredCommitEnglishHint()
+{
+    return g_commit_english_hint.load(std::memory_order_relaxed);
+}
+
+bool SetConfiguredCommitEnglishHint(bool enabled)
+{
+    return WriteGeneralSwitch("commit_english_hint", g_commit_english_hint, enabled);
+}
+
 bool GetConfiguredCandidateTranslationPhonetics()
 {
     return g_candidate_translation_phonetics.load(std::memory_order_relaxed);
