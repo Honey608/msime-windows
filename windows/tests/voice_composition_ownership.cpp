@@ -36,6 +36,9 @@ struct TestSelection
 struct TestContext
 {
     TestRange range;
+    HRESULT selectionResult = S_OK;
+    std::wstring reportedCommit;
+    int reports = 0;
     HRESULT GetSelection(TfEditCookie, ULONG, ULONG, TestSelection *selection, ULONG *fetched)
     {
         selection->range = &range;
@@ -49,7 +52,7 @@ struct TestContext
     }
     HRESULT SetSelection(TfEditCookie, ULONG, TestSelection *)
     {
-        return S_OK;
+        return selectionResult;
     }
 };
 #define ITfContext TestContext
@@ -188,6 +191,13 @@ class CMetasequoiaIME
     }
 };
 
+// Capture the post-write notification without touching a window or the real pipe.
+static void ReportCommitGloss(TfEditCookie, TestContext *context, const WCHAR *data, size_t length)
+{
+    context->reportedCommit.assign(data, length);
+    ++context->reports;
+}
+
 #include "voice_ownership_source.h"
 
 int main()
@@ -281,5 +291,21 @@ int main()
     check(spacing._AddCharAndFinalize(0, &document, &python) == S_OK && document.range.text == L"Python" &&
               spacing.remembered.empty(),
           "spacing off writes the text unchanged and forgets the memory");
+    for (bool composing : {false, true})
+    {
+        CMetasequoiaIME ime;
+        TestContext host;
+        if (composing)
+            ime._StartComposition(&host);
+        CStringRange word{L"你好"};
+        check(ime._AddCharAndFinalize(0, &host, &word) == S_OK && host.range.text == word.text &&
+                  host.reports == 1 && host.reportedCommit == word.text,
+              "a successful commit reports the Chinese text exactly once without inserting a gloss");
+        host.selectionResult = E_FAIL;
+        CStringRange next{L"开发"};
+        check(ime._AddCharAndFinalize(0, &host, &next) == S_OK && host.range.text == next.text &&
+                  host.reports == 1 && host.reportedCommit == word.text,
+              "a failed caret update preserves the write and suppresses the hint");
+    }
     return failures ? 1 : 0;
 }
