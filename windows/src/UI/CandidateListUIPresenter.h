@@ -105,6 +105,7 @@ class CCandidateListUIPresenter : public CTfTextLayoutSink,
     BOOL _MovePage(_In_ int offSet);
 
     void _MoveWindowToTextExt();
+    bool TryGetCommitAnchor(ITfContext *context, POINT &point);
 
     // CTfTextLayoutSink
     virtual VOID _LayoutChangeNotification(_In_ RECT *lpRect);

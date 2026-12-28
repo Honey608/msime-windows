@@ -291,6 +291,25 @@ int main()
     check(spacing._AddCharAndFinalize(0, &document, &python) == S_OK && document.range.text == L"Python" &&
               spacing.remembered.empty(),
           "spacing off writes the text unchanged and forgets the memory");
+    // Space and number keys use _InsertTextToComposition, not _AddCharAndFinalize.
+    {
+        CMetasequoiaIME ime;
+        TestContext host;
+        ime._StartComposition(&host);
+        CStringRange spelling{L"nihao"};
+        ime._AddComposingAndChar(0, &host, &spelling, InlinePreview::Spelling);
+        check(host.reports == 0, "preedit never requests a translation");
+        CStringRange chosen{L"你好"};
+        check(ime._InsertTextToComposition(0, &host, &chosen) == S_OK && host.range.text == chosen.text &&
+                  host.reports == 1 && host.reportedCommit == chosen.text,
+              "selecting a Chinese candidate reports the confirmed text exactly once");
+        host.selectionResult = E_FAIL;
+        CStringRange next{L"世界"};
+        check(ime._InsertTextToComposition(0, &host, &next) == S_OK && host.range.text == next.text &&
+                  host.reports == 1 && host.reportedCommit == chosen.text,
+              "failed caret update suppresses the candidate receipt without losing input");
+    }
+
     for (bool composing : {false, true})
     {
         CMetasequoiaIME ime;

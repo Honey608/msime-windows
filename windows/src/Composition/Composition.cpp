@@ -11,6 +11,7 @@
 #include "FanyDefines.h"
 #include "Ipc.h"
 #include "TfTextLayoutSink.h"
+#include "CandidateListUIPresenter.h"
 #include "../../../engine/contracts/commit_gloss.h"
 #include "char_classify.h"
 #include "stats_collector.h"
@@ -1718,16 +1719,20 @@ HRESULT CMetasequoiaIME::_AddComposingAndChar(TfEditCookie ec, _In_ ITfContext *
 //
 //----------------------------------------------------------------------------
 
-// Ask for the collapsed selection only after a successful write. A host
-// without a layout gets no preview, never a guessed pre-composition anchor.
-static void ReportCommitGloss(TfEditCookie ec, ITfContext *context, const WCHAR *data, size_t length)
+// Only report confirmed writes. A host can defer layout until the write session closes.
+void CMetasequoiaIME::ReportCommitGloss(TfEditCookie ec, ITfContext *context, const WCHAR *data, size_t length)
 {
     if (!Global::CommitGlossEnabled.load(std::memory_order_relaxed) || Global::SensitiveInputField ||
         Global::IsUiLessMode() || !data || !MsimeGloss::Eligible({data, length}))
         return;
     POINT point{};
-    if (ResolveCollapsedSelectionAnchor(context, ec, &point))
-        NotifyCommitGlossAnchor(point, static_cast<unsigned>(length));
+    if (!ResolveCollapsedSelectionAnchor(context, ec, &point) || point.y == Global::INVALID_Y ||
+        (point.x == 0 && point.y == 0))
+    {
+        if (!_pCandidateListUIPresenter || !_pCandidateListUIPresenter->TryGetCommitAnchor(context, point))
+            return;
+    }
+    NotifyCommitGlossAnchor(point, static_cast<unsigned>(length));
 }
 
 HRESULT CMetasequoiaIME::_AddCharAndFinalize(TfEditCookie ec, _In_ ITfContext *pContext,
@@ -1866,32 +1871,8 @@ HRESULT CMetasequoiaIME::_WriteTextAtSelection(TfEditCookie ec, _In_ ITfContext 
 HRESULT CMetasequoiaIME::_InsertTextToComposition(TfEditCookie ec, _In_ ITfContext *pContext,
                                                   _In_ CStringRange *pstrAddString)
 {
-    _inlinePreview = InlinePreview::None;
-    if (_pComposition == nullptr)
-    {
-        return E_FAIL;
-    }
-
-    ITfRange *pRangeComposition = nullptr;
-    HRESULT hr = _pComposition->GetRange(&pRangeComposition);
-    if (FAILED(hr) || pRangeComposition == nullptr)
-    {
-        return FAILED(hr) ? hr : E_FAIL;
-    }
-
-    hr = SafeRangeSetText(pRangeComposition, ec, 0, pstrAddString->Get(), (LONG)pstrAddString->GetLength());
-    if (SUCCEEDED(hr))
-    {
-        TF_SELECTION tfSelection;
-        pRangeComposition->Collapse(ec, TF_ANCHOR_END);
-        tfSelection.range = pRangeComposition;
-        tfSelection.style.ase = TF_AE_NONE;
-        tfSelection.style.fInterimChar = FALSE;
-        pContext->SetSelection(ec, 1, &tfSelection);
-    }
-
-    pRangeComposition->Release();
-    return hr;
+    // Space, number keys and punctuation must use the same post-write receipt as explicit commits.
+    return _SetCompositionTextAndSelection(ec, pContext, pstrAddString);
 }
 
 //+---------------------------------------------------------------------------

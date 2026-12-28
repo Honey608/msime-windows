@@ -1485,6 +1485,17 @@ void CCandidateListUIPresenter::MoveCandidateUiSession()
     _RecordSentCaretPoint(SendMoveCandidateWndEventToUIProcess() == 0);
 }
 
+bool CCandidateListUIPresenter::TryGetCommitAnchor(ITfContext *context, POINT &point)
+{
+    // Never reuse a caret from another document or a presenter waiting for cleanup.
+    if (!context || _GetContextDocument() != context || _asyncCleanupPending || !_candidateUiSessionActive ||
+        !_isShowMode || !_hasSentCaretPoint || _sentCaretPoint[1] == Global::INVALID_Y ||
+        (_sentCaretPoint[0] == 0 && _sentCaretPoint[1] == 0))
+        return false;
+    point = {_sentCaretPoint[0], _sentCaretPoint[1]};
+    return true;
+}
+
 void CCandidateListUIPresenter::_RecordSentCaretPoint(bool sent)
 {
     // A frame that did not reach Server must not suppress the next attempt.

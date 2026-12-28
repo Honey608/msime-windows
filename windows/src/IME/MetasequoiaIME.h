@@ -754,6 +754,7 @@ class CMetasequoiaIME : public ITfTextInputProcessorEx,
                                  InlinePreview preview = InlinePreview::None);
     HRESULT _AddCharAndFinalize(TfEditCookie ec, _In_ ITfContext *pContext, _In_ CStringRange *pstrAddString,
                                 bool requireSelection = false);
+    void ReportCommitGloss(TfEditCookie ec, ITfContext *context, const WCHAR *data, size_t length);
     HRESULT _InsertTextToComposition(TfEditCookie ec, _In_ ITfContext *pContext, _In_ CStringRange *pstrAddString);
     HRESULT _SetCompositionTextAndSelection(TfEditCookie ec, _In_ ITfContext *pContext,
                                             _In_ CStringRange *pstrAddString);
