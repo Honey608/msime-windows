@@ -509,7 +509,12 @@ void WorkerThread()
         }
 
         case TaskType::ImeKeyEvent: {
-            CancelCommitGloss();
+            // Ordinary composition must not dismiss an existing translation.
+            const auto key = task.pipe_data.keycode;
+            if (key == VK_RETURN || key == VK_TAB || key == VK_ESCAPE ||
+                ((key == VK_BACK || key == VK_DELETE || (key >= VK_LEFT && key <= VK_DOWN) || key == VK_HOME ||
+                  key == VK_END) && (!g_inputSession || g_inputSession->get_pinyin_sequence().empty())))
+                ResetCommitSentence();
             const double queue_elapsed_ms = QueueWaitMilliseconds(task);
             if (queue_elapsed_ms >= kSlowQueueThresholdMs)
             {

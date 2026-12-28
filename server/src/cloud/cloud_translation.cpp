@@ -9,7 +9,10 @@
 #include "tencent_tmt.h"
 #include "translation_gloss.h"
 #include "engine/english/english_dictionary.h"
+#include "utils/serial_task_runner.h"
 #include <curl/curl.h>
+#include <memory>
+#include <utility>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -28,6 +31,7 @@ constexpr size_t kMaxCacheEntries = 4096;
 std::mutex g_mutex;
 std::condition_variable g_cv;
 std::thread g_worker;
+std::unique_ptr<SerialTaskRunner> g_sentence_runner;
 std::atomic<bool> g_running{false};
 std::atomic<uint64_t> g_job{0};
 std::vector<EnglishIme::TranslationQuery> g_latest_queries;
@@ -395,11 +399,60 @@ void Stop()
 {
     if (!g_running)
         return;
-    g_running = false;
+    std::unique_ptr<SerialTaskRunner> runner;
+    {
+        std::lock_guard lock(g_mutex);
+        g_running = false;
+        runner = std::move(g_sentence_runner);
+    }
     g_cv.notify_all();
+    if (runner)
+        runner->Stop();
     if (g_worker.joinable())
         g_worker.join();
     g_callback = {};
+}
+
+void RequestSentence(std::string text, std::function<bool()> current, std::function<void(std::string)> apply)
+{
+    if (text.empty() || !GetConfiguredCommitSentenceTranslation())
+        return;
+
+    // Do not block typing or candidate translations on the network. Coalesce quick commits
+    // before the first request and discard superseded work before and after the HTTP call.
+    const auto ready = std::chrono::steady_clock::now() + kIdleDelay;
+    std::lock_guard lock(g_mutex);
+    if (!g_running)
+        return;
+    if (!g_sentence_runner)
+        g_sentence_runner = std::make_unique<SerialTaskRunner>(true);
+    g_sentence_runner->Post([text = std::move(text), current = std::move(current), apply = std::move(apply), ready] {
+        if (!g_running || !current())
+            return;
+        std::this_thread::sleep_until(ready);
+        if (!g_running || !current() || !GetConfiguredCommitSentenceTranslation())
+            return;
+        std::string translation;
+        try
+        {
+            const auto config = GetConfiguredTranslation();
+            auto provider = ResolveActiveProvider(*config, EnglishIme::TranslationDirection::ChineseToEnglish);
+            if (provider && g_running && current() && GetConfiguredCommitSentenceTranslation())
+            {
+                provider->ai.sentence = true;
+                provider->bilibili.sentence = true;
+                auto result = TranslateWithProvider(*provider, {text}, "zh", "en");
+                if (!result.empty())
+                    translation = std::move(result.front());
+            }
+        }
+        catch (...)
+        {
+            // Keep the input and provider response out of diagnostics.
+        }
+        if (g_running && current() && GetConfiguredCommitSentenceTranslation())
+            apply(std::move(translation));
+    });
 }
 
 void RequestMisses(std::vector<EnglishIme::TranslationQuery> queries, uint64_t generation)

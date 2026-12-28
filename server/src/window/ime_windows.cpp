@@ -541,8 +541,8 @@ LRESULT CALLBACK WndProcCaretStateWindow(HWND hwnd, UINT message, WPARAM wParam,
         if (request && request->glossOwner)
         {
             if (request->serial != CaretStateIndicator::glossSerial.load() ||
-                request->validUntil < GetTickCount64() || request->glossOwner != GetForegroundWindow() ||
-                !GetConfiguredCommitEnglishHint() || !g_is_ime_active || IsForegroundD3DExclusiveFullscreen())
+                request->glossOwner != GetForegroundWindow() || !CommitPreviewEnabled() || !g_is_ime_active ||
+                IsForegroundD3DExclusiveFullscreen())
                 return 0;
             ::is_global_wnd_caret_state_shown = CaretStateIndicator::ShowGloss(
                 hwnd, *request, EnsureSmallWindowsTopmost(L"show-commit-gloss"));

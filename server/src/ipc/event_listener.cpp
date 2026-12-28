@@ -550,6 +550,8 @@ uint64_t g_ai_context_activation_epoch = 0;
 // 当前按键来自密码 / PIN 输入框（TSF 按 InputScope 判定）：不发 AI 请求，上屏也不进上下文。
 bool g_ai_sensitive_field = false;
 MsimeGloss::Pending g_commit_gloss;
+MsimeGloss::Sentence g_sentence;
+std::uint64_t g_sentence_serial = 0;
 std::mutex g_status_snapshot_mutex;
 int g_latest_status_snapshot = -1;
 bool g_latest_english_input_mode = false;
@@ -930,9 +932,33 @@ WordItem WithFirstTraditionalSpelling(WordItem item)
     return FanyImeIpc::WithFirstTraditionalSpellingOf(std::move(item), CandidateListSpellingSettings());
 }
 
-void CancelCommitGloss()
+void ResetCommitSentence()
 {
     g_commit_gloss = {};
+    g_sentence = {};
+}
+
+void NoteCommitPunctuation(wchar_t mark)
+{
+    if (!GetConfiguredCommitSentenceTranslation())
+        return;
+    if (!g_commit_gloss.word.empty())
+    {
+        if (std::wstring_view(L".,!?;:。！？，；：").find(mark) != std::wstring_view::npos)
+            g_commit_gloss.punctuation = mark;
+        return;
+    }
+    // TSF inserts standalone punctuation locally without a Server reply.
+    if (MsimeGloss::EndsSentence(mark))
+        g_sentence = {};
+    else if (!g_sentence.text.empty() && (mark == L',' || mark == L'，') &&
+             g_sentence.text.size() < MsimeGloss::kMaxSentenceChars)
+        g_sentence.text.push_back(L'，');
+}
+
+void CancelCommitGloss()
+{
+    ResetCommitSentence();
     if ((CaretStateIndicator::glossSerial.load() & 1) == 0)
         return;
     ++CaretStateIndicator::glossSerial;
@@ -946,24 +972,56 @@ void AcceptCommitAnchor(uint64_t client, uint64_t epoch, size_t length, POINT an
     auto word = g_commit_gloss.Take(client, epoch, length, now);
     const HWND target = ::global_hwnd_caret_state;
     const HWND owner = GetForegroundWindow();
-    if (word.empty() || !GetConfiguredCommitEnglishHint() || !target || !owner || g_ai_sensitive_field ||
-        IsUiLessMode() || !FanyImeUi::IsUsableCaretAnchor(anchor.x, anchor.y))
+    if (word.empty() || !CommitPreviewEnabled() || !target || !owner || g_ai_sensitive_field || IsUiLessMode() ||
+        !FanyImeUi::IsUsableCaretAnchor(anchor.x, anchor.y))
+    {
+        ResetCommitSentence();
         return;
-    const auto serial = (CaretStateIndicator::glossSerial.load() + 1) | 1ULL;
-    CaretStateIndicator::glossSerial.store(serial);
-    EnglishIme::RequestLocalGloss(std::move(word), [target, owner, anchor, serial, now](std::wstring text) {
-        if (serial != CaretStateIndicator::glossSerial.load() || GetTickCount64() - now > 800 ||
-            GetForegroundWindow() != owner)
+    }
+    auto previous = CaretStateIndicator::glossSerial.load();
+    const auto serial = (previous + 1) | 1ULL;
+    if (!CaretStateIndicator::glossSerial.compare_exchange_strong(previous, serial))
+    {
+        ResetCommitSentence();
+        return;
+    }
+    const bool online = GetConfiguredCommitSentenceTranslation();
+    const auto current = [owner, serial, online] {
+        return serial == CaretStateIndicator::glossSerial.load() && GetForegroundWindow() == owner &&
+               CommitPreviewEnabled() && GetConfiguredCommitSentenceTranslation() == online;
+    };
+    const auto show = [target, owner, anchor, serial, current](std::wstring text) {
+        if (!current() || text.empty())
             return;
         auto *request = new (std::nothrow) CaretStateIndicator::ShowRequest{
-            FanyImeUi::CaretStateBadge{std::move(text)}, anchor, false, owner, serial, now + 800};
+            FanyImeUi::CaretStateBadge{std::move(text)}, anchor, false, owner, serial};
         if (request && !PostMessage(target, WM_SHOW_CARET_STATE, 0, reinterpret_cast<LPARAM>(request)))
             delete request;
+    };
+    if (!online)
+    {
+        g_sentence = {};
+        EnglishIme::RequestLocalGloss(std::move(word), show);
+        return;
+    }
+
+    if (previous != g_sentence_serial)
+        g_sentence = {};
+    g_sentence_serial = serial;
+    const auto sentence = g_sentence.Append(word, reinterpret_cast<std::uintptr_t>(owner), now);
+    CloudTranslation::RequestSentence(wstring_to_string(sentence), current, [show](std::string result) {
+        if (result.empty())
+            show(L"未获取到整句译文，请检查网络和翻译服务设置");
+        else
+            show(string_to_wstring(result));
     });
 }
 
 void NoteAiContextKeySource(uint64_t client_id, uint64_t activation_epoch, bool sensitive_field)
 {
+    if (sensitive_field || IsUiLessMode() || client_id != g_ai_context_client_id ||
+        activation_epoch != g_ai_context_activation_epoch)
+        CancelCommitGloss();
     g_ai_sensitive_field = sensitive_field;
     if (client_id == g_ai_context_client_id && activation_epoch == g_ai_context_activation_epoch)
         return;
@@ -1139,10 +1197,12 @@ bool SendCurrentDataToClient(uint64_t client_id, uint64_t activation_epoch, uint
          msg_type == Global::DataFromServerMsgType::NormalVerbatim) &&
         IsPipeActivationCurrent(client_id, activation_epoch))
     {
-        if (GetConfiguredCommitEnglishHint() && !g_ai_sensitive_field && !IsUiLessMode() &&
+        if (CommitPreviewEnabled() && !g_ai_sensitive_field && !IsUiLessMode() &&
             g_ai_context_client_id == client_id && g_ai_context_activation_epoch == activation_epoch)
         {
             g_commit_gloss.Stage(::Global::candidate_ui.selected_text, client_id, activation_epoch, GetTickCount64());
+            if (g_commit_gloss.word.empty())
+                g_sentence = {};
         }
         ClearState();
     }

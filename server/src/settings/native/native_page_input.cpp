@@ -2152,9 +2152,12 @@ VisualPtr BuildTranslationPage(PageContext &context)
     SettingsModel *model = &context.model;
     PageBuilder page(L"翻译与英文候选");
 
-    page.AddSection(Card({MakeRow(L"上屏后显示英文",
-                                  L"确认中文后在光标旁显示约 3 秒。只查本地英文词库，不写入正文。"
-                                  L"未收录的长句只提示末尾词义。",
+    page.AddSection(Card({MakeRow(L"上屏后在线翻译整句",
+                                  L"连续输入的中文会发送给下方中文候选所选的在线翻译服务。"
+                                  L"英文在光标旁保留到译文更新或切换焦点，不写入正文。开启后优先使用整句翻译。",
+                                  BindToggle(context, "general.commit_sentence_translation")),
+                          MakeRow(L"上屏后显示本地英文释义",
+                                  L"未开启整句翻译时，仅查本地英文词库。长句未收录时提示末尾词义。",
                                   BindToggle(context, "general.commit_english_hint"))}));
 
     // <Select>, sized to its longest option.

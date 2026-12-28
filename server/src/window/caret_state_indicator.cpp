@@ -75,7 +75,7 @@ struct State
 State g_state;
 
 HWND g_glossOwner = nullptr;
-ULONGLONG g_glossDeadline = 0;
+constexpr UINT kGlossFormat = DT_LEFT | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL;
 constexpr UINT_PTR kGlossTimer = 2;
 
 HFONT GlossFont(UINT dpi)
@@ -101,13 +101,17 @@ bool PositionWindow(HWND hwnd, POINT caret, bool topmost, bool show)
             return false;
         const RECT &work = monitor.rcWork;
         const auto &text = g_state.badge.text;
-        SIZE extent{};
+        const int padding = PixelSize(8, g_state.dpi);
+        const int limit = (std::min)(PixelSize(520, g_state.dpi), static_cast<int>(work.right - work.left));
+        if (limit <= 2 * padding)
+            return false;
+        RECT bounds{0, 0, limit - 2 * padding, 0};
         HDC dc = GetDC(hwnd);
         if (!dc)
             return false;
         HFONT font = GlossFont(g_state.dpi);
         auto old = font ? SelectObject(dc, font) : nullptr;
-        const BOOL measured = GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &extent);
+        const int measured = DrawTextW(dc, text.c_str(), -1, &bounds, kGlossFormat | DT_CALCRECT);
         if (old)
             SelectObject(dc, old);
         if (font)
@@ -115,9 +119,9 @@ bool PositionWindow(HWND hwnd, POINT caret, bool topmost, bool show)
         ReleaseDC(hwnd, dc);
         if (!measured)
             return false;
-        const int width = (std::min)({static_cast<int>(extent.cx) + PixelSize(16, g_state.dpi),
-                                      PixelSize(380, g_state.dpi), static_cast<int>(work.right - work.left)});
-        const int height = extent.cy + PixelSize(6, g_state.dpi);
+        const int width = (std::min)(limit, static_cast<int>(bounds.right) + 2 * padding);
+        const int height = (std::min)(measured + 2 * PixelSize(4, g_state.dpi),
+                                      static_cast<int>(work.bottom - work.top));
         const auto pos = MsimeGloss::Place(caret.x, caret.y, width, height, PixelSize(5, g_state.dpi),
                                            work.left, work.top, work.right, work.bottom);
         HWND after = topmost ? HWND_TOPMOST : HWND_TOP;
@@ -180,7 +184,6 @@ bool ShowGloss(HWND hwnd, const ShowRequest &request, bool topmost)
 {
     Hide(hwnd);
     g_glossOwner = request.glossOwner;
-    g_glossDeadline = GetTickCount64() + 3000;
     g_state.badge = request.badge;
     RefreshPalette();
     if (!PositionWindow(hwnd, request.caret, topmost, true) || !SetTimer(hwnd, kGlossTimer, 100, nullptr))
@@ -238,8 +241,8 @@ bool HandleTimer(HWND hwnd, WPARAM timerId)
 {
     if (HasGloss())
     {
-        if (timerId == kGlossTimer && (GetForegroundWindow() != g_glossOwner ||
-            GetTickCount64() >= g_glossDeadline || !GetConfiguredCommitEnglishHint()))
+        // The timer only checks focus and settings. There is no display timeout.
+        if (timerId == kGlossTimer && (GetForegroundWindow() != g_glossOwner || !CommitPreviewEnabled()))
         {
             Hide(hwnd);
             return true;
@@ -271,9 +274,8 @@ void Paint(HWND hwnd, HDC dc)
     {
         HFONT hintFont = GlossFont(g_state.dpi);
         auto old = hintFont ? SelectObject(dc, hintFont) : nullptr;
-        InflateRect(&rc, -PixelSize(7, g_state.dpi), 0);
-        DrawTextW(dc, g_state.badge.text.c_str(), -1, &rc,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        InflateRect(&rc, -PixelSize(8, g_state.dpi), -PixelSize(4, g_state.dpi));
+        DrawTextW(dc, g_state.badge.text.c_str(), -1, &rc, kGlossFormat);
         if (old)
             SelectObject(dc, old);
         if (hintFont)

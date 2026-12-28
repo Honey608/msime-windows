@@ -9,6 +9,7 @@
 #include "window/candidate_presenter.h"
 #include "window/floating_toolbar_presenter.h"
 #include "window/caret_fallback.h"
+#include "window/caret_state_indicator.h"
 #include "defines/defines.h"
 #include "defines/globals.h"
 #include <algorithm>
@@ -664,7 +665,8 @@ LRESULT CALLBACK WndProcCandWindow(HWND hwnd, UINT message, WPARAM wParam, LPARA
             const bool previous_tsf_diagnostic_log = GetConfiguredTsfDiagnosticLogEnabled();
             const bool previous_statistics_enabled = GetConfiguredStatisticsEnabled();
             const bool previous_ai_assistant_enabled = GetConfiguredAiAssistant().enabled;
-            const bool previous_commit_gloss = GetConfiguredCommitEnglishHint();
+            const bool previous_commit_gloss = CommitPreviewEnabled();
+            const bool previous_sentence_translation = GetConfiguredCommitSentenceTranslation();
             const std::wstring previous_mid_sentence_helpcode = FormatMidSentenceHelpcodeWorkerPayload();
             const std::wstring previous_mid_sentence_helpcode_semicolon =
                 FormatMidSentenceHelpcodeSemicolonWorkerPayload();
@@ -878,10 +880,18 @@ LRESULT CALLBACK WndProcCandWindow(HWND hwnd, UINT message, WPARAM wParam, LPARA
                         Global::DataFromServerMsgTypeToTsfWorkerThread::StatisticsEnabledChanged,
                         GetConfiguredStatisticsEnabled() ? L"1" : L"0");
                 }
-                if (previous_commit_gloss != GetConfiguredCommitEnglishHint())
+                if (previous_commit_gloss != CommitPreviewEnabled() ||
+                    previous_sentence_translation != GetConfiguredCommitSentenceTranslation())
+                {
+                    // Fence delayed network replies and split the sentence at a consent change.
+                    CaretStateIndicator::glossSerial.fetch_add(2);
+                    if (::global_hwnd_caret_state)
+                        PostMessage(::global_hwnd_caret_state, WM_HIDE_CARET_STATE, 1, 0);
+                }
+                if (previous_commit_gloss != CommitPreviewEnabled())
                 {
                     BroadcastToTsfWorkerThreadViaNamedpipe(FanyImeWorkerReplyType::CommitGlossChanged,
-                                                           GetConfiguredCommitEnglishHint() ? L"1" : L"0");
+                                                           CommitPreviewEnabled() ? L"1" : L"0");
                 }
                 if (previous_ai_assistant_enabled != GetConfiguredAiAssistant().enabled)
                 {

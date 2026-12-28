@@ -20,7 +20,6 @@ struct ShowRequest
     bool uiLess = false;
     HWND glossOwner = nullptr;
     std::uint64_t serial = 0;
-    ULONGLONG validUntil = 0;
 };
 
 inline std::atomic<std::uint64_t> glossSerial{0};

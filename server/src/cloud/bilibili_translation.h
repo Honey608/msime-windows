@@ -45,6 +45,7 @@ inline std::string NormalizeModel(const std::string &model)
 struct Config
 {
     std::string model = kDefaultModel;
+    bool sentence = false;
 };
 
 namespace detail

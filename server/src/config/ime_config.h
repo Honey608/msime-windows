@@ -664,6 +664,12 @@ bool GetConfiguredCandidateTranslationPhonetics();
 bool SetConfiguredCandidateTranslationPhonetics(bool show);
 bool GetConfiguredCommitEnglishHint();
 bool SetConfiguredCommitEnglishHint(bool enabled);
+bool GetConfiguredCommitSentenceTranslation();
+bool SetConfiguredCommitSentenceTranslation(bool enabled);
+inline bool CommitPreviewEnabled()
+{
+    return GetConfiguredCommitEnglishHint() || GetConfiguredCommitSentenceTranslation();
+}
 bool GetConfiguredEnglishCandidatePhonetics();
 bool SetConfiguredEnglishCandidatePhonetics(bool show);
 int GetConfiguredEnglishMixedInputMinChars();

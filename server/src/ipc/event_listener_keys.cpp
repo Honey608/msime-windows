@@ -2233,7 +2233,9 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
                                                      FanyImeIpc::IsFirstPageFirstBehindOriginalRow(
                                                          original_row_first, ui.page_index, committed_index_in_page));
             }
-            SendCurrentDataToClient(client_id, activation_epoch, request_id);
+            const wchar_t mark = Global::Wch;
+            if (SendCurrentDataToClient(client_id, activation_epoch, request_id))
+                NoteCommitPunctuation(mark);
         }
         else
         {
@@ -2249,6 +2251,7 @@ void HandleImeKey(uint64_t client_id, uint64_t activation_epoch, uint64_t reques
             }
             else
             {
+                NoteCommitPunctuation(Global::Wch);
                 // Pure punctuation with no composition: the TSF handles it
                 // locally and does not read a reply, so do not leave a dead
                 // frame in the reply pipe.

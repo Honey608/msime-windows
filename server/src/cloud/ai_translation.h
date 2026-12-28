@@ -16,6 +16,7 @@ struct Config
     std::string model;
     // auto | force | off，见 ChatCompletions::JsonMode。空串按 auto 处理。
     std::string json_mode;
+    bool sentence = false;
 };
 
 // 候选词翻译复用 AI 辅助当前服务商的配置。运行时翻译和设置页的凭据测试都从这里取，

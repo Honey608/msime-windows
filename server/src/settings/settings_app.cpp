@@ -505,6 +505,7 @@ std::wstring BuildConfigMessage(bool refresh_skin_catalog)
             {"english_candidate_translation_show_pos", GetConfiguredEnglishCandidateTranslationShowPos()},
             {"english_candidate_translation_single_sense", GetConfiguredEnglishCandidateTranslationSingleSense()},
             {"commit_english_hint", GetConfiguredCommitEnglishHint()},
+            {"commit_sentence_translation", GetConfiguredCommitSentenceTranslation()},
             {"candidate_translation_phonetics", GetConfiguredCandidateTranslationPhonetics()},
             {"english_candidate_phonetics", GetConfiguredEnglishCandidatePhonetics()},
             {"cn_en_mixed_input_min_chars", GetConfiguredEnglishMixedInputMinChars()},
@@ -1084,6 +1085,8 @@ bool ApplyConfigUpdate(const json::object &data)
         return SetConfiguredEnglishCandidateTranslationShowPos(json::value_to<bool>(data.at("value")));
     if (path == "general.english_candidate_translation_single_sense")
         return SetConfiguredEnglishCandidateTranslationSingleSense(json::value_to<bool>(data.at("value")));
+    if (path == "general.commit_sentence_translation")
+        return SetConfiguredCommitSentenceTranslation(json::value_to<bool>(data.at("value")));
     if (path == "general.commit_english_hint")
         return SetConfiguredCommitEnglishHint(json::value_to<bool>(data.at("value")));
     if (path == "general.candidate_translation_phonetics")

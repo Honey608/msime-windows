@@ -69,7 +69,7 @@ nlohmann::json BuildRequestBody(const Config &config, const std::string &text, c
     return {{"model", NormalizeModel(config.model)},
             {"messages", {{{"role", "user"}, {"content", BuildPrompt(text, source, target)}}}},
             {"temperature", 0.0},
-            {"max_tokens", kMaxTokens},
+            {"max_tokens", config.sentence ? 512 : kMaxTokens},
             {"stream", false},
             {"chat_template_kwargs", {{"enable_thinking", false}}}};
 }
